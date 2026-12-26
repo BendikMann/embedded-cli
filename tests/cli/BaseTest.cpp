@@ -81,6 +81,71 @@ TEST_CASE("CLI. Base tests", "[cli]") {
         REQUIRE(commands.back().args[0] == "led 1 150");
     }
 
+    SECTION("Buffer overflow removes discarded input from screen") {
+        size_t rxSize = embeddedCliDefaultConfig()->rxBufferSize;
+
+        cli.send(std::string(rxSize * 2, 'x'));
+        cli.process();
+
+        auto displayed = cli.getDisplay();
+
+        REQUIRE(displayed.lines.size() == 1);
+        REQUIRE(displayed.lines[0] == ">");
+        REQUIRE(displayed.cursorColumn == 2);
+    }
+
+    SECTION("Buffer overflow recovery when cursor is inside of input") {
+        size_t rxSize = embeddedCliDefaultConfig()->rxBufferSize;
+
+        cli.send("abc\x1B[D\x1B[D\x1B[D"); // Move cursor to start
+        cli.process();
+
+        cli.send(std::string(rxSize * 2, 'x'));
+        cli.process();
+
+        auto displayed = cli.getDisplay();
+
+        REQUIRE(displayed.lines.size() == 1);
+        REQUIRE(displayed.lines[0] == ">");
+        REQUIRE(displayed.cursorColumn == 2);
+
+        // cursor is counted from the end of input, so it must be discarded
+        // together with input. Otherwise new chars are inserted outside of it
+        cli.sendLine("set led 1 150");
+        cli.process();
+
+        auto lines = cli.getDisplay().lines;
+
+        REQUIRE(lines.size() == 2);
+        REQUIRE(lines[0] == "> set led 1 150");
+        REQUIRE(lines[1] == ">");
+
+        REQUIRE(commands.size() == 1);
+        REQUIRE(commands.back().name == "set");
+        REQUIRE(commands.back().args.size() == 1);
+        REQUIRE(commands.back().args[0] == "led 1 150");
+    }
+
+    SECTION("Delete after buffer overflow when cursor was inside of input") {
+        size_t rxSize = embeddedCliDefaultConfig()->rxBufferSize;
+
+        cli.send("abc\x1B[D\x1B[D\x1B[D"); // Move cursor to start
+        cli.process();
+
+        cli.send(std::string(rxSize * 2, 'x'));
+        cli.process();
+
+        // nothing to delete, input is empty
+        cli.send("\x1B[3~");
+        cli.sendLine("get led");
+        cli.process();
+
+        REQUIRE(commands.size() == 1);
+        REQUIRE(commands.back().name == "get");
+        REQUIRE(commands.back().args.size() == 1);
+        REQUIRE(commands.back().args[0] == "led");
+    }
+
     SECTION("Removing some chars") {
         cli.sendLine("s\bget led\b\b\bjack 1\b56\b");
         cli.process();

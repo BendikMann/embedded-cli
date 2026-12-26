@@ -559,8 +559,16 @@ void embeddedCliProcess(EmbeddedCli *cli) {
 
     // discard unfinished command if overflow happened
     if (IS_FLAG_SET(impl->flags, CLI_FLAG_OVERFLOW)) {
+        // remove discarded input from screen, so it matches the empty command
+        if (impl->inputLineLength > 0) {
+            clearCurrentLine(cli);
+            writeToOutput(cli, impl->invitation);
+        }
         impl->cmdSize = 0;
         impl->cmdBuffer[impl->cmdSize] = '\0';
+        // cursor is counted from the end of command, so it must be discarded
+        // as well. Otherwise it points outside of command buffer
+        impl->cursorPos = 0;
         UNSET_U8FLAG(impl->flags, CLI_FLAG_OVERFLOW);
     }
 }
