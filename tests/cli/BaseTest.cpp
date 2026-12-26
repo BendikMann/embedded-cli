@@ -384,3 +384,53 @@ TEST_CASE("CLI. Config that requires too much memory", "[cli]") {
         REQUIRE(embeddedCliNew(config) == nullptr);
     }
 }
+
+TEST_CASE("CLI. Config with too small buffers", "[cli]") {
+    EmbeddedCliConfig *config = embeddedCliDefaultConfig();
+
+    SECTION("Rx buffer that can't hold a single char") {
+        // one element of rx buffer is always unused
+        for (uint16_t size = 0; size < 2; ++size) {
+            config->rxBufferSize = size;
+
+            REQUIRE(embeddedCliRequiredSize(config) == 0);
+            REQUIRE(embeddedCliNew(config) == nullptr);
+        }
+    }
+
+    SECTION("Cmd buffer that can't hold a single char") {
+        // two chars of cmd buffer are reserved for command ending
+        for (uint16_t size = 0; size < 3; ++size) {
+            config->cmdBufferSize = size;
+
+            REQUIRE(embeddedCliRequiredSize(config) == 0);
+            REQUIRE(embeddedCliNew(config) == nullptr);
+        }
+    }
+
+    SECTION("Smallest buffers") {
+        config->rxBufferSize = 2;
+        config->cmdBufferSize = 3;
+        config->historyBufferSize = 0;
+        config->maxBindingCount = 0;
+
+        REQUIRE(embeddedCliRequiredSize(config) > 0);
+
+        EmbeddedCli *raw = embeddedCliNew(config);
+        REQUIRE(raw != nullptr);
+        CliWrapper cli(raw, std::nullopt);
+
+        // rx buffer holds only one char, so process after each one
+        for (char c: std::string("ab\r")) {
+            cli.send(std::string(1, c));
+            cli.process();
+        }
+
+        auto &commands = cli.getReceivedCommands();
+
+        // second char didn't fit into cmd buffer
+        REQUIRE(commands.size() == 1);
+        REQUIRE(commands.back().name == "a");
+        REQUIRE(commands.back().args.empty());
+    }
+}

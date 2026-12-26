@@ -439,6 +439,12 @@ EmbeddedCliConfig *embeddedCliDefaultConfig(void) {
 }
 
 uint16_t embeddedCliRequiredSize(EmbeddedCliConfig *config) {
+    // one element of rx buffer is always unused and two chars of cmd buffer
+    // are reserved for command ending. With smaller buffers cli can't receive
+    // a single char (and size of 0 leads to invalid memory access)
+    if (config->rxBufferSize < 2 || config->cmdBufferSize < 3)
+        return 0;
+
     // total size is calculated with 32 bits, because it might not fit into
     // 16 bits even when each of the config values does
     uint32_t bindingCount = (uint32_t) config->maxBindingCount + cliInternalBindingCount;
@@ -465,7 +471,7 @@ EmbeddedCli *embeddedCliNew(EmbeddedCliConfig *config) {
 
     size_t totalSize = embeddedCliRequiredSize(config);
 
-    // config requires more memory than cli supports
+    // config is not supported (buffers are too small or too big)
     if (totalSize == 0)
         return NULL;
 

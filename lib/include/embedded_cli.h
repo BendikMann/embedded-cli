@@ -129,12 +129,14 @@ struct EmbeddedCliConfig {
     
     /**
      * Size of buffer that is used to store characters until they're processed
+     * One element is always unused, so size must be at least 2
      */
     uint16_t rxBufferSize;
 
     /**
      * Size of buffer that is used to store current input that is not yet
      * sended as command (return not pressed yet)
+     * Two chars are reserved for command ending, so size must be at least 3
      */
     uint16_t cmdBufferSize;
 
@@ -199,6 +201,8 @@ EmbeddedCliConfig *embeddedCliDefaultConfig(void);
  * Cli can't use more than 65535 bytes. If given config requires more (for
  * example, when sizes of buffers are too big in total), 0 is returned and
  * embeddedCliNew will return NULL for such config
+ * Same happens when rxBufferSize or cmdBufferSize is too small to receive
+ * a single char
  * @param config
  * @return required size in bytes or 0 if config is not supported
  */
