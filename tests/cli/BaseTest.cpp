@@ -100,7 +100,8 @@ TEST_CASE("CLI. Base tests", "[cli]") {
         cli.send("abc\x1B[D\x1B[D\x1B[D"); // Move cursor to start
         cli.process();
 
-        cli.send(std::string(rxSize * 2, 'x'));
+        // line ending is lost too, so following input is a new line
+        cli.sendLine(std::string(rxSize * 2, 'x'));
         cli.process();
 
         auto displayed = cli.getDisplay();
@@ -132,7 +133,8 @@ TEST_CASE("CLI. Base tests", "[cli]") {
         cli.send("abc\x1B[D\x1B[D\x1B[D"); // Move cursor to start
         cli.process();
 
-        cli.send(std::string(rxSize * 2, 'x'));
+        // line ending is lost too, so following input is a new line
+        cli.sendLine(std::string(rxSize * 2, 'x'));
         cli.process();
 
         // nothing to delete, input is empty
@@ -144,6 +146,86 @@ TEST_CASE("CLI. Base tests", "[cli]") {
         REQUIRE(commands.back().name == "get");
         REQUIRE(commands.back().args.size() == 1);
         REQUIRE(commands.back().args[0] == "led");
+    }
+
+    SECTION("Rest of the line is discarded after buffer overflow") {
+        size_t rxSize = embeddedCliDefaultConfig()->rxBufferSize;
+
+        // beginning of the line doesn't fit into buffer and is discarded
+        cli.send(std::string(rxSize * 2, 'x'));
+        cli.process();
+
+        // end of the same line is not a command
+        cli.sendLine(" reboot");
+        cli.process();
+
+        REQUIRE(commands.empty());
+
+        auto displayed = cli.getDisplay();
+
+        REQUIRE(displayed.lines.size() == 1);
+        REQUIRE(displayed.lines[0] == ">");
+        REQUIRE(displayed.cursorColumn == 2);
+
+        cli.sendLine("set led 1 150");
+        cli.process();
+
+        REQUIRE(commands.size() == 1);
+        REQUIRE(commands.back().name == "set");
+        REQUIRE(commands.back().args.size() == 1);
+        REQUIRE(commands.back().args[0] == "led 1 150");
+    }
+
+    SECTION("Line is discarded when its beginning is lost in buffer overflow") {
+        size_t rxSize = embeddedCliDefaultConfig()->rxBufferSize;
+
+        // line ending is lost as well as beginning of the next line
+        cli.sendLine(std::string(rxSize * 2, 'x'));
+        cli.send("get adc");
+        cli.process();
+
+        // end of the line that was partially lost
+        cli.sendLine(" 3");
+        cli.process();
+
+        REQUIRE(commands.empty());
+
+        cli.sendLine("get led");
+        cli.process();
+
+        REQUIRE(commands.size() == 1);
+        REQUIRE(commands.back().name == "get");
+        REQUIRE(commands.back().args.size() == 1);
+        REQUIRE(commands.back().args[0] == "led");
+    }
+
+    SECTION("Chars received before overflow is handled are not appended to buffer") {
+        size_t rxSize = embeddedCliDefaultConfig()->rxBufferSize;
+
+        static std::vector<std::string> names;
+        names.clear();
+        cli.raw()->onCommand = [](EmbeddedCli *embeddedCli, CliCommand *command) {
+            names.emplace_back(command->name);
+            // Chars are received (for example, in ISR) while cli is processing
+            // buffer that has overflown. There is free space in buffer now, but
+            // chars between buffered and these ones were lost
+            if (names.size() == 1) {
+                for (char c: std::string("y\r\n")) {
+                    embeddedCliReceiveChar(embeddedCli, c);
+                }
+            }
+        };
+
+        cli.sendLine("first");
+        cli.send(std::string(rxSize, 'x'));
+        cli.process();
+
+        REQUIRE(names == std::vector<std::string>{"first"});
+
+        cli.sendLine("second");
+        cli.process();
+
+        REQUIRE(names == std::vector<std::string>{"first", "second"});
     }
 
     SECTION("Removing some chars") {

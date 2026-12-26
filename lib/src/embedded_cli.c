@@ -60,6 +60,20 @@
 #define CLI_FLAG_AUTOCOMPLETE_ENABLED 0x20u
 
 /**
+ * Is set together with CLI_FLAG_OVERFLOW and indicates that last char, that
+ * was dropped because of overflow, was a line ending (\r or \n). So the next
+ * received char is the beginning of a new line
+ */
+#define CLI_FLAG_OVERFLOW_EOL 0x40u
+
+/**
+ * Indicates that rx buffer overflow happened in the middle of the line, that
+ * is not fully received yet. All input up to the next line ending is the rest
+ * of that line and is discarded
+ */
+#define CLI_FLAG_DISCARD_LINE 0x80u
+
+/**
 * Indicates that cursor direction should be forward
 */
 #define CURSOR_DIRECTION_FORWARD true
@@ -521,8 +535,18 @@ EmbeddedCli *embeddedCliNewDefault(void) {
 void embeddedCliReceiveChar(EmbeddedCli *cli, char c) {
     PREPARE_IMPL(cli);
 
-    if (!fifoBufPush(&impl->rxBuffer, c)) {
+    // After overflow all chars are dropped until overflow is handled inside
+    // embeddedCliProcess (even if there is free space in buffer already).
+    // Otherwise they would be appended to chars that were received before
+    // the overflow, while everything in between is lost
+    if (IS_FLAG_SET(impl->flags, CLI_FLAG_OVERFLOW) ||
+        !fifoBufPush(&impl->rxBuffer, c)) {
         SET_FLAG(impl->flags, CLI_FLAG_OVERFLOW);
+
+        if (c == '\r' || c == '\n')
+            SET_FLAG(impl->flags, CLI_FLAG_OVERFLOW_EOL);
+        else
+            UNSET_U8FLAG(impl->flags, CLI_FLAG_OVERFLOW_EOL);
     }
 }
 
@@ -540,6 +564,14 @@ void embeddedCliProcess(EmbeddedCli *cli) {
 
     while (fifoBufAvailable(&impl->rxBuffer)) {
         char c = fifoBufPop(&impl->rxBuffer);
+
+        if (IS_FLAG_SET(impl->flags, CLI_FLAG_DISCARD_LINE)) {
+            // this is the rest of the line that was partially lost
+            if (c == '\r' || c == '\n')
+                UNSET_U8FLAG(impl->flags, CLI_FLAG_DISCARD_LINE);
+            impl->lastChar = c;
+            continue;
+        }
 
         if (IS_FLAG_SET(impl->flags, CLI_FLAG_ESCAPE_MODE)) {
             onEscapedInput(cli, c);
@@ -569,7 +601,13 @@ void embeddedCliProcess(EmbeddedCli *cli) {
         // cursor is counted from the end of command, so it must be discarded
         // as well. Otherwise it points outside of command buffer
         impl->cursorPos = 0;
+        // from now on received chars are stored again
         UNSET_U8FLAG(impl->flags, CLI_FLAG_OVERFLOW);
+        // if chars were lost in the middle of the line, what is received
+        // next is not a command but the rest of that line
+        if (!IS_FLAG_SET(impl->flags, CLI_FLAG_OVERFLOW_EOL))
+            SET_FLAG(impl->flags, CLI_FLAG_DISCARD_LINE);
+        UNSET_U8FLAG(impl->flags, CLI_FLAG_OVERFLOW_EOL);
     }
 }
 
