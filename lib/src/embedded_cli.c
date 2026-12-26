@@ -1212,7 +1212,7 @@ static bool historyPut(CliHistory *history, const char *str) {
     // remove str from history (if it's present) so we don't get duplicates
     historyRemove(history, str);
 
-    size_t usedSize;
+    size_t usedSize = 0;
     // remove old items if new one can't fit into buffer
     while (history->itemsCount > 0) {
         const char *item = historyGet(history, history->itemsCount);
