@@ -439,15 +439,23 @@ EmbeddedCliConfig *embeddedCliDefaultConfig(void) {
 }
 
 uint16_t embeddedCliRequiredSize(EmbeddedCliConfig *config) {
-    uint16_t bindingCount = (uint16_t) (config->maxBindingCount + cliInternalBindingCount);
-    return (uint16_t) (CLI_UINT_SIZE * (
+    // total size is calculated with 32 bits, because it might not fit into
+    // 16 bits even when each of the config values does
+    uint32_t bindingCount = (uint32_t) config->maxBindingCount + cliInternalBindingCount;
+    uint32_t totalSize = (uint32_t) (CLI_UINT_SIZE * (
             BYTES_TO_CLI_UINTS(sizeof(EmbeddedCli)) +
             BYTES_TO_CLI_UINTS(sizeof(EmbeddedCliImpl)) +
-            BYTES_TO_CLI_UINTS(config->rxBufferSize * sizeof(char)) +
-            BYTES_TO_CLI_UINTS(config->cmdBufferSize * sizeof(char)) +
-            BYTES_TO_CLI_UINTS(config->historyBufferSize * sizeof(char)) +
+            BYTES_TO_CLI_UINTS((uint32_t) config->rxBufferSize * sizeof(char)) +
+            BYTES_TO_CLI_UINTS((uint32_t) config->cmdBufferSize * sizeof(char)) +
+            BYTES_TO_CLI_UINTS((uint32_t) config->historyBufferSize * sizeof(char)) +
             BYTES_TO_CLI_UINTS(bindingCount * sizeof(CliCommandBinding)) +
             BYTES_TO_CLI_UINTS(bindingCount * sizeof(uint8_t))));
+
+    // all sizes and positions inside of cli are 16 bit
+    if (totalSize > UINT16_MAX)
+        return 0;
+
+    return (uint16_t) totalSize;
 }
 
 EmbeddedCli *embeddedCliNew(EmbeddedCliConfig *config) {
@@ -456,6 +464,10 @@ EmbeddedCli *embeddedCliNew(EmbeddedCliConfig *config) {
     uint16_t bindingCount = (uint16_t) (config->maxBindingCount + cliInternalBindingCount);
 
     size_t totalSize = embeddedCliRequiredSize(config);
+
+    // config requires more memory than cli supports
+    if (totalSize == 0)
+        return NULL;
 
     bool allocated = false;
     if (config->cliBuffer == NULL) {

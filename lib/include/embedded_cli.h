@@ -196,8 +196,11 @@ EmbeddedCliConfig *embeddedCliDefaultConfig(void);
  * If you provide buffer with less space, embeddedCliNew will return NULL
  * This amount will always be divisible by CLI_UINT_SIZE so allocated buffer
  * and internal structures can be properly aligned
+ * Cli can't use more than 65535 bytes. If given config requires more (for
+ * example, when sizes of buffers are too big in total), 0 is returned and
+ * embeddedCliNew will return NULL for such config
  * @param config
- * @return
+ * @return required size in bytes or 0 if config is not supported
  */
 uint16_t embeddedCliRequiredSize(EmbeddedCliConfig *config);
 
@@ -206,7 +209,8 @@ uint16_t embeddedCliRequiredSize(EmbeddedCliConfig *config);
  * Memory is allocated dynamically if cliBuffer in config is NULL.
  * After CLI is created, override function pointers to start using it
  * @param config - config for cli creation
- * @return pointer to created CLI
+ * @return pointer to created CLI or NULL if it can't be created (memory
+ * allocation failed, provided buffer is too small or config is not supported)
  */
 EmbeddedCli *embeddedCliNew(EmbeddedCliConfig *config);
 

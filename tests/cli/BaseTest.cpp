@@ -349,3 +349,38 @@ TEST_CASE("CLI. Changed invitation", "[cli]") {
     REQUIRE(display.lines[1] == "inv");
     REQUIRE(display.cursorColumn == 4);
 }
+
+TEST_CASE("CLI. Config that requires too much memory", "[cli]") {
+    EmbeddedCliConfig *config = embeddedCliDefaultConfig();
+
+    SECTION("Default config is supported") {
+        REQUIRE(embeddedCliRequiredSize(config) > 0);
+    }
+
+    SECTION("Total size of buffers doesn't fit into 16 bits") {
+        // each size is valid on its own, but not all of them together
+        config->rxBufferSize = 30000;
+        config->cmdBufferSize = 30000;
+        config->historyBufferSize = 30000;
+
+        REQUIRE(embeddedCliRequiredSize(config) == 0);
+
+        SECTION("Dynamic allocation") {
+            REQUIRE(embeddedCliNew(config) == nullptr);
+        }
+
+        SECTION("Static allocation") {
+            std::vector<CLI_UINT> data(BYTES_TO_CLI_UINTS(UINT16_MAX));
+            config->cliBuffer = data.data();
+            config->cliBufferSize = UINT16_MAX;
+            REQUIRE(embeddedCliNew(config) == nullptr);
+        }
+    }
+
+    SECTION("Size of bindings doesn't fit into 16 bits") {
+        config->maxBindingCount = UINT16_MAX;
+
+        REQUIRE(embeddedCliRequiredSize(config) == 0);
+        REQUIRE(embeddedCliNew(config) == nullptr);
+    }
+}
