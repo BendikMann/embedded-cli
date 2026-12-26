@@ -13,12 +13,12 @@ CliBuilder &CliBuilder::autocomplete(bool enabled) {
 }
 
 CliWrapper CliBuilder::build() {
-    std::optional<std::unique_ptr<CLI_UINT>> buffer = std::nullopt;
+    std::optional<std::unique_ptr<CLI_UINT[]>> buffer = std::nullopt;
 
     if (useStatic) {
         auto minSize = embeddedCliRequiredSize(this->config);
         auto *buf = new CLI_UINT[BYTES_TO_CLI_UINTS(minSize)];
-        buffer = std::optional<std::unique_ptr<CLI_UINT>>{buf};
+        buffer = std::optional<std::unique_ptr<CLI_UINT[]>>{buf};
         this->config->cliBuffer = buf;
         this->config->cliBufferSize = minSize;
     }

@@ -32,7 +32,7 @@ public:
      * @param cli
      * @param buffer that was allocated for cli
      */
-    CliWrapper(EmbeddedCli *cli, std::optional<std::unique_ptr<CLI_UINT>> buffer);
+    CliWrapper(EmbeddedCli *cli, std::optional<std::unique_ptr<CLI_UINT[]>> buffer);
 
     ~CliWrapper();
 
@@ -112,7 +112,7 @@ private:
      * Buffer used for CLI
      * Will be freed in destructor (if present)
      */
-    std::optional<std::unique_ptr<CLI_UINT>> buffer;
+    std::optional<std::unique_ptr<CLI_UINT[]>> buffer;
 
     /**
      * Commands that were received by cli (from onCommand)

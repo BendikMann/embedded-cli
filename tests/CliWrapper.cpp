@@ -12,7 +12,7 @@
 
 static const std::string lineEnding = "\r\n";
 
-CliWrapper::CliWrapper(EmbeddedCli *cli, std::optional<std::unique_ptr<CLI_UINT>> buffer) {
+CliWrapper::CliWrapper(EmbeddedCli *cli, std::optional<std::unique_ptr<CLI_UINT[]>> buffer) {
     this->buffer = std::move(buffer);
     cli->appContext = this;
     cli->onCommand = [](EmbeddedCli *embeddedCli, CliCommand *command) {
