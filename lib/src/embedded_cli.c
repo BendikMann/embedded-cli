@@ -1097,6 +1097,14 @@ static void onAutocompleteRequest(EmbeddedCli *cli) {
         return;
 
     if (cmd.candidateCount == 1 || cmd.autocompletedLen > impl->cmdSize) {
+        // single candidate is followed by a space
+        size_t newSize = (size_t) cmd.autocompletedLen + (cmd.candidateCount == 1 ? 1u : 0u);
+        // names of bindings are not limited by size of cmd buffer, so
+        // autocompleted command might not fit into it. As for the typed chars,
+        // have to reserve two extra chars for command ending
+        if (newSize + 2 > impl->cmdMaxSize)
+            return;
+
         // can copy from index cmdSize, but prefix is the same, so copy everything
         memcpy(impl->cmdBuffer, cmd.firstCandidate, cmd.autocompletedLen);
         if (cmd.candidateCount == 1) {
